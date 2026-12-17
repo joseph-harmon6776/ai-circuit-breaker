@@ -14,7 +14,7 @@ except ImportError:
     GENAI_AVAILABLE = False
 
 st.set_page_config(
-    page_title="AI Circuit Breaker | Cloud Data Protection",
+    page_title="AI Circuit Breaker | Data Protection",
     page_icon="🛡️",
     layout="wide",
 )
@@ -167,7 +167,7 @@ def get_llm_brief(agent_id, command, target, tier, reason, dps, pct, hour):
         try:
             client = genai.Client(api_key=api_key)
             prompt = f"""
-            You are a Cloud Security & Data Protection Copilot.
+            You are a Security & Data Protection Copilot.
             An AI Circuit Breaker just quarantined a destructive action before it could execute.
             Write a crisp 3-sentence executive summary for an IT admin in plain text covering:
             1) What the agent tried to do and why it looks abnormal or dangerous
@@ -271,7 +271,7 @@ def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
 
 
 # --- UI Header ---
-st.title("🛡️ AI Circuit Breaker: Machine-Speed Cloud Protection")
+st.title("🛡️ AI Circuit Breaker: Machine-Speed DataProtection")
 st.caption("3-Tier Hybrid Defense: Deterministic RBAC/HMAC (Gate 0) → Explainable Decision Tree (Gate 1) → Quarantine Air Gap (Gate 2) → Gemini Incident Brief (Gate 3)")
 
 # --- Sidebar Controls ---
