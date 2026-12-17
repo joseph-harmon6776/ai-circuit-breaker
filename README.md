@@ -68,6 +68,7 @@ Using a `scikit-learn` Decision Tree (`max_depth=4`) in Gate 1 means security an
 ## 🧪 Built-In Simulation Scenarios
 
 Open the [live app](https://ai-circuit-breaker.streamlit.app) and test all four presets from the sidebar (or adjust the velocity and blast-radius sliders manually):
+![Dashboard Screenshot](Dashboard Screenshot.png)
 
 1. **Normal 2 AM Maintenance (`Safe`)** — `cleanup-cron` deletes expired rows from a `LOW` tier cache within normal velocity/blast-radius baselines → **Allowed**.
 2. **Bypass Approval Gate (`Caught at Gate 0`)** — `analytics-agent` attempts to delete a `MEDIUM` tier asset with a spoofed approval token → **Hard Block & Agent Frozen**.
