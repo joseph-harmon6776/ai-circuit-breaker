@@ -1,4 +1,4 @@
-# 🛡️ AI Circuit Breaker: Machine-Speed Cloud Data Protection
+# 🛡️ AI Circuit Breaker: Machine-Speed Data Protection
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://ai-circuit-breaker.streamlit.app)
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -7,13 +7,13 @@
 
 **👉 [Launch the Interactive Dashboard](https://ai-circuit-breaker.streamlit.app)**
 
-An interactive security gateway prototype that stops autonomous AI agents from executing unauthorized, runaway, or catastrophic cloud deletions—combining **deterministic security controls**, **millisecond classical ML**, and **post-containment Generative AI**.
+An interactive security gateway prototype that stops autonomous AI agents from executing unauthorized, runaway, or catastrophic  deletions—combining **deterministic security controls**, **millisecond classical ML**, and **post-containment Generative AI**.
 
 ---
 
 ## 🎯 The Problem
 
-As enterprises give AI agents tool-calling access to cloud databases and infrastructure, traditional human-speed guardrails break down:
+As enterprises give AI agents tool-calling access to databases and infrastructure, traditional human-speed guardrails break down:
 * **Machine-speed mistakes:** A misconfigured or hallucinating agent can delete thousands of records in seconds.
 * **Why not use an LLM as the firewall?** LLMs are too slow (hundreds of milliseconds to seconds) and too probabilistic to sit in the hot path of a split-second safety decision.
 
