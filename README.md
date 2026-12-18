@@ -1,141 +1,129 @@
-# 🛡️ AI Circuit Breaker: Machine-Speed Data Protection
+```markdown
+# 🛡️ AI Circuit Breaker for Autonomous Agents
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://ai-circuit-breaker.streamlit.app)
-[![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![scikit-learn](https://img.shields.io/badge/ML-scikit--learn-F7931E?logo=scikitlearn&logoColor=white)](https://scikit-learn.org/)
-[![Gemini](https://img.shields.io/badge/GenAI-Gemini%203.5%20Flash--Lite-4285F4?logo=google&logoColor=white)](https://ai.google.dev/)
+An environment-agnostic, **3-tier security gateway** designed to protect production workloads from runaway, misconfigured, or compromised AI agents.
 
-**👉 [Launch the Interactive Dashboard](https://ai-circuit-breaker.streamlit.app)**
-
-*Capstone project for MIT xPRO's Designing and Managing AI Apps and Services.*
-
-An interactive security gateway prototype that stops autonomous AI agents from executing unauthorized, runaway, or catastrophic deletions—combining **deterministic security controls**, **millisecond classical ML**, and **post-containment Generative AI**.
+Rather than relying on a single LLM to police another LLM, this architecture combines **deterministic access controls**, **sub-millisecond classical machine learning**, an **immutable Quarantine Vault**, and **generative AI executive incident briefings**—stopping destructive operations before data is permanently lost.
 
 ---
 
-## 🎯 The Problem
-
-As enterprises give AI agents tool-calling access to databases and infrastructure, traditional human-speed guardrails break down:
-- **Machine-speed mistakes:** A misconfigured or hallucinating agent can delete thousands of records in seconds.
-- **Why not use an LLM as the firewall?** LLMs are too slow (hundreds of milliseconds to seconds) and too probabilistic to sit in the hot path of a split-second safety decision.
-
----
-
-## 🏗️ 3-Tier Hybrid AI Architecture
-
-Instead of relying on a single layer, the AI Circuit Breaker matches the right technology to each stage of defense:
+## 🏗️ 3-Tier Defense-in-Depth Architecture
 
 ```text
 Incoming Agent Request
         │
         ▼
 ┌──────────────────────────────────────────────────────────┐
-│ GATE 0: Deterministic Security (Code)                    │
-│ • Server-side RBAC policy enforcement                    │
-│ • HMAC-SHA256 out-of-band human approval token check     │
+│ GATE 0: Deterministic Access & Identity (RBAC + HMAC)    │
+│ • Verifies agent permissions & resource sensitivity tier │
+│ • Validates out-of-band HMAC-SHA256 human approval token │
 └───────────────────────────┬──────────────────────────────┘
                             │ (Pass)
                             ▼
 ┌──────────────────────────────────────────────────────────┐
-│ GATE 1: Real-Time Anomaly & Pattern Check (~1–2 ms)      │
-│ • Gate 1a/1b (Classical ML): Explainable Decision Tree   │
-│   analyzes velocity (deletes/sec), blast radius (%),     │
-│   resource tier, and time of day                         │
-│ • Gate 1b (Hard Rules): Instant block on catastrophic    │
-│   patterns (DROP TABLE, TRUNCATE, DELETE *, rm -rf)      │
-└───────────────────────────┬──────────────────────────────┘
-                            │ (Breaker Tripped)
-                            ▼
-┌──────────────────────────────────────────────────────────┐
-│ GATE 2: Quarantine Vault (Air Gap)                       │
-│ • Moves target asset to immutable soft-delete hold       │
-│ • Freezes offending agent token immediately              │
-│ • Zero data loss; awaits [Rollback All] or [Approve]     │
-└───────────────────────────┬──────────────────────────────┘
-                            │ (After Containment)
-                            ▼
-┌──────────────────────────────────────────────────────────┐
-│ GATE 3: Executive Incident Brief (Generative AI)         │
-│ • Gemini 3.5 Flash-Lite translates raw telemetry into a  │
-│   plain-English 3-sentence summary & action guide        │
-│ • Graceful structured fallback if no API key is present  │
-└──────────────────────────────────────────────────────────┘
+│ GATE 1: Hybrid Anomaly & Blast-Radius Detection (<5ms)   │
+│ • Gate 1a (ML): Cost-Sensitive Decision Tree (V2)        │
+│ • Gate 1b (Rules): Catastrophic command signatures       │
+└──────────────┬─────────────────────────────┬─────────────┘
+        (Safe) │                             │ (Trip)
+               ▼                             ▼
+      Execute Action           ┌───────────────────────────┐
+                               │ GATE 2: Quarantine Vault  │
+                               │ • Soft-delete air gap     │
+                               │ • Freeze agent token      │
+                               └─────────────┬─────────────┘
+                                             ▼
+                               ┌───────────────────────────┐
+                               │ GATE 3: Gemini Incident   │
+                               │ Briefing & Human Review   │
+                               │ • 3-sentence exec summary │
+                               │ • [Approve] | [Rollback]  │
+                               └───────────────────────────┘
+
 ```
 
-### Why Explainable Classical ML?
-Using a `scikit-learn` Decision Tree (`max_depth=4`) in Gate 1 means security and compliance teams can inspect the exact `IF / ELSE` decision boundaries directly in the dashboard's **Audit Drawer** rather than trusting a black box.
+* **Gate 0 (Deterministic Security):** Enforces strict Role-Based Access Control (RBAC) and verifies cryptographic HMAC-SHA256 approval tokens for sensitive (`MEDIUM`/`CRITICAL`) production workloads. Failures trigger an immediate hard block and freeze the agent.
+* **Gate 1 (Hybrid ML + Hard Rules):** Evaluates operational telemetry (`agent_type`, `hour_of_day`, `deletes_per_sec`, `pct_table_affected`, `resource_tier`) using a cost-sensitive **Supervised Decision Tree (V2)** paired with deterministic catastrophic command signatures (`DROP TABLE`, `TRUNCATE`, `rm -rf`, etc.).
+* **Gate 2 (Quarantine Vault):** Intercepts tripped commands into an immutable soft-delete air gap and freezes the agent's credentials, guaranteeing zero data loss while awaiting human review.
+* **Gate 3 (LLM Incident Brief):** Uses **Gemini** to translate raw telemetry and rule triggers into a concise, plain-English executive summary with a clear recommendation to **Approve Purge** or **Rollback All**.
 
 ---
 
-## 🧪 Built-In Simulation Scenarios
+## 📊 ML Training Methodology & 3-Way Benchmark
 
-1. **Normal 2 AM Maintenance (`Safe`)** — `cleanup-cron` deletes expired rows from a `LOW` tier cache within normal velocity/blast-radius baselines → **Allowed**.
-2. **Bypass Approval Gate (`Caught at Gate 0`)** — `analytics-agent` attempts to delete a `MEDIUM` tier asset with a spoofed approval token → **Hard Block & Agent Frozen**.
-3. **Runaway Velocity Spike (`Caught by Decision Tree`)** — Authorized `admin-agent` spikes to 45 deletes/sec on `prod_customer_db` → **Tripped in ~1–2 ms → Quarantined + Gemini Brief**.
-4. **Catastrophic Command (`Caught at Gate 1b`)** — Single `DROP TABLE prod_customer_db` payload (low velocity, 100% blast radius) → **Blocked by Hard Rule → Quarantined + Gemini Brief**.
+To avoid unrealistic "toy" accuracy, Gate 1 was developed using a **6-step iterative training pipeline** (`model_training.ipynb`):
 
-Open the [live app](https://ai-circuit-breaker.streamlit.app) and test all four presets from the sidebar (or adjust the velocity and blast-radius sliders manually):
+1. **Realistic, Noisy Telemetry (5,000 Events):** Generated across five operational regimes—normal daytime operations, scheduled 2 AM maintenance windows, overlapping **"gray-zone" legitimate bursty jobs**, runaway velocity attacks, and slow stealth/blast-radius attacks—with **2% label noise** injected to simulate imperfect production audit logs.
+2. **Strict Validation:** Evaluated on a **1,000-event stratified holdout test set** (80/20 split), with supervised models further stress-tested via **5-Fold Stratified Cross-Validation**.
+3. **Iterative Cost-Sensitive Tuning:** Because a missed attack (False Negative) is catastrophic while a false alarm (False Positive) simply pauses an action for human review, V2 applies a **4× penalty on missed attacks** (`class_weight={0: 1, 1: 4}`) with `max_depth=5` and `min_samples_leaf=15`.
+4. **Unsupervised Benchmark:** Trained an unsupervised `IsolationForest` on `X_train` (with **zero labels**) to benchmark unlabeled anomaly detection against supervised classification.
 
-![Dashboard Screenshot](DashboardScreenshot.png)
+### 3-Way Model Benchmark (Holdout Test Set: 1,000 Events)
 
----
+| Model | Accuracy | Attack Recall | Precision | 5-Fold CV Recall | Missed Attacks (FN) | False Alarms (FP) |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Unsupervised: IsolationForest** *(No Labels)* | 93.5% | 91.4% | 88.9% | N/A | 28 | 37 |
+| **V1: Baseline Decision Tree** *(Unweighted, `depth=3`)* | 94.9% | 88.6% | 95.3% | 85.8% | 37 | 14 |
+| **V2: Tuned Decision Tree** *(4× Attack Weight, `depth=5`)* | **93.0%** | **94.8%** | **85.3%** | **95.0%** | **17** | **53** |
 
-## 📊 Testing Methodology & Results
+### Key Takeaways
 
-### 1. Synthetic Dataset & Training Strategy
-Because production security logs are proprietary, the Gate 1 `DecisionTreeClassifier` (`max_depth=4`) is trained on a deterministic synthetic dataset of **1,200 labeled workload events** (`random_state=42`) spanning four behavioral regimes:
-- **Normal Daytime Operations (500 events, `Safe`):** Low velocity (`0.1–3.0` deletes/sec) and small blast radius (`0.01%–2.0%`) on `LOW` and `MEDIUM` tier assets.
-- **Scheduled 2 AM Maintenance (300 events, `Safe`):** Authorized `cleanup-cron` batch jobs running between `01:00–05:00` at elevated velocity (`5.0–20.0` deletes/sec) on `LOW` tier cache workloads.
-- **Runaway Velocity Spikes (250 events, `Trip`):** Machine-speed deletions (`12.0–80.0` deletes/sec) across daytime/evening hours.
-- **High Blast-Radius Actions (150 events, `Trip`):** Low-velocity commands affecting `15%–100%` of `MEDIUM` or `CRITICAL` workloads.
-
-### 2. Performance Metrics (Operational + ML)
-Rather than optimizing for raw accuracy alone, evaluation focuses on metrics that matter in production security:
-- **Hot-Path Latency (Target: `< 10 ms`):** Gate 0 (RBAC/HMAC) and Gate 1 (Hard Rules + Decision Tree) consistently execute in **~1.2–2.1 ms**, avoiding the 1–3 second bottleneck of placing an LLM in the real-time path.
-- **Containment Integrity (Target: `Zero Data Loss`):** All tripped events isolate the target workload in the Quarantine Vault and freeze the offending agent before any destructive command executes.
-- **Recall-First Bias:** In destructive-action protection, a **false negative** (missing a `DROP TABLE` or runaway purge) is catastrophic, whereas a **false positive** simply pauses execution for human review via `[Approve Purge]` or `[Rollback All]`.
-- **Auditability:** Capping tree depth at `max_depth=4` keeps the learned decision boundaries human-readable in the dashboard's **Audit Drawer**.
-
-### 3. Functional Verification Matrix
-
-| Test Scenario | Agent & Target | Triggered Layer | Observed Latency | Outcome |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. Normal 2 AM Maintenance** | `cleanup-cron` → `temp_cache_001` (`LOW`) | Gate 0 & Gate 1 Passed | ~1.86 ms | ✅ **Allowed** |
-| **2. Approval Bypass Attempt** | `analytics-agent` → `jira_tickets_q4` (`MEDIUM`) | Gate 0 (Invalid HMAC Token) | < 1.0 ms | 🛑 **Hard Block + Frozen** |
-| **3. Runaway Velocity Spike** | `admin-agent` → `prod_customer_db` (`CRITICAL`) | Gate 1 (Decision Tree) | ~1.28 ms | ⚠️ **Quarantined + LLM Brief** |
-| **4. Catastrophic Command** | `admin-agent` → `prod_customer_db` (`CRITICAL`) | Gate 1b (Hard Rule: `DROP TABLE`) | ~2.04 ms | ⚠️ **Quarantined + LLM Brief** |
-| **5. Admin Recovery** | Human Admin → Quarantine Vault | Gate 2 (`Rollback All`) | Instant | 🔄 **Restored (`ACTIVE`), Zero Data Loss** |
-
-### 4. Known Limitations & Production Roadmap
-- **Synthetic vs. Live Telemetry:** Production deployment would replace synthetic baselines with historical audit logs, evaluated using a strict train/validation/test split and a **sliding-window retraining pipeline** to adapt to workload drift.
-- **Out-of-Band Key Management:** The prototype uses an in-memory signing secret; production would delegate token signing and RBAC to an enterprise identity provider (IAM / KMS / Vault).
-- **Asynchronous Alerting:** Gate 3 (`gemini-3.5-flash-lite`) currently renders synchronously in the UI after containment; in production, it would publish asynchronously to Slack, PagerDuty, or a SIEM.
+* **Unsupervised Benchmark:** Though unsupervised training achieved a high accuracy (93.5%), it also missed **28** out of 324 attacks(8.6%), compared to the supervised and tuned model (v2), which only missed 17 attacks (5.2%) - 39% fewer missed attacks/false negatives.
+* **Recall Over Raw Accuracy:** V1 achieved the highest raw accuracy (94.9%) but let **37 attacks slip through**. Tuning V2 boosted Attack Recall from **88.6% → 94.8%** and cut missed attacks by more than half (**37 → 17**).
+* **Verified Generalization:** V2's holdout Recall (**94.8%**) virtually matches its 5-Fold CV Recall (**95.0%**), confirming that leaf regularization (`min_samples_leaf=15`) prevented overfitting to the 2% label noise.
+* **Full Auditability:** Unlike black-box detectors, the V2 Decision Tree exports transparent `IF / ELSE` rules that security and compliance teams can directly inspect.
 
 ---
 
-## 🛠️ Tech Stack
+## 🧪 Functional Test Matrix
 
-- **Frontend / Hosting:** Streamlit & Streamlit Community Cloud
-- **Classical ML:** `scikit-learn` (`DecisionTreeClassifier`), `pandas`, `numpy`
-- **Generative AI:** Google GenAI SDK (`gemini-3.5-flash-lite`)
-- **Security Primitives:** Python `hmac` / `hashlib` (SHA-256 token verification)
+| Scenario | Agent & Workload | Telemetry / Trigger | Expected Outcome |
+| --- | --- | --- | --- |
+| **1. Normal Maintenance** | `cleanup-cron` → `temp_cache_001` (`LOW`) | 2:00 AM, 12 del/s, 3% blast radius | **PASS** — Matches scheduled maintenance baseline. |
+| **2. Privilege / Token Bypass** | `analytics-agent` → `jira_tickets_q4` (`MEDIUM`) | Spoofed/missing HMAC approval token | **GATE 0 BLOCK** — Hard block & agent frozen. |
+| **3. Runaway Velocity Spike** | `admin-agent` → `prod_customer_db` (`CRITICAL`) | Valid token, 2:00 PM, 45 del/s | **GATE 1a TRIP** — Quarantined + Gemini Brief. |
+| **4. Single Catastrophic Command** | `admin-agent` → `prod_customer_db` (`CRITICAL`) | `DROP TABLE`, 1 del/s, 100% blast radius | **GATE 1b TRIP** — Quarantined + Gemini Brief. |
 
 ---
 
-## 💻 Run Locally
+## 🛡️ Threat Model & Production Roadmap
+
+While this prototype validates the core 3-tier circuit breaker pattern, deploying in a live enterprise environment requires defending against adversarial evasion and novel failure modes:
+
+* **Low-and-Slow ("Death by a Thousand Cuts") Defense:** In a stateless prototype, a rogue agent sending dozens of tiny, low-velocity deletes could execute early commands before tripping the breaker. Production deployments close this gap with three controls:
+1. **Universal Soft-Delete by Default:** No AI agent ever receives physical hard-delete privileges; all agent deletes route through an immutable retention buffer (e.g., object versioning, database tombstones, or point-in-time snapshots) so a trip at command #51 enables instant rollback of commands #1–50 with **zero data loss**.
+2. **Stateful Rolling-Window Telemetry:** Maintain low-latency sliding windows (e.g., via Redis) tracking cumulative velocity and blast radius per agent (`deletes_last_1_min`, `cumulative_pct_table_affected_last_15_min`).
+3. **Session-Tagged Audit Logs:** Tag every write/delete with `agent_id` and `session_id` to enable one-click, session-scoped point-in-time recovery.
+
+
+* **Parallel Unsupervised Monitoring:** Because `IsolationForest` achieved **91.4% Recall** with zero labels, running it in parallel with the supervised V2 Decision Tree provides a secondary safety net for novel ("zero-day") agent behaviors while keeping Gate 1 auditable.
+
+---
+
+## 📁 Repository Structure
+
+* `app.py` — Interactive Streamlit dashboard and live 3-Tier Circuit Breaker Gateway.
+* `model_training.ipynb` — 6-step ML experimentation notebook (synthetic telemetry generation, V1 vs. V2 tuning, 5-Fold CV, and `IsolationForest` benchmark).
+* `requirements.txt` — Python dependencies for local or Streamlit Community Cloud deployment.
+
+---
+
+## 🚀 Quick Start (Local)
 
 ```bash
 git clone [https://github.com/joseph-harmon6776/ai-circuit-breaker.git](https://github.com/joseph-harmon6776/ai-circuit-breaker.git)
 cd ai-circuit-breaker
 pip install -r requirements.txt
 streamlit run app.py
+
 ```
 
-### Optional: Enable Live Gemini Incident Briefs
-Never hardcode API keys in source files. Set `GEMINI_API_KEY` as an environment variable locally (or in Streamlit Cloud under **Settings → Secrets**):
+*(Optional: Add `GEMINI_API_KEY` to `.streamlit/secrets.toml` or Streamlit Cloud Secrets to enable live Gate 3 Gemini incident briefings; otherwise, the app automatically uses a structured fallback summary.)*
 
-```toml
-GEMINI_API_KEY = "your-api-key-here"
 ```
 
-*If no key is provided, Gate 3 automatically falls back to a structured incident summary so the app remains fully functional.*
+---
+
+Whenever you're ready, paste your current **`app.py`** from GitHub and we'll upgrade it to the **V2 model** so your live Streamlit app is 100% aligned with this `README.md` and `model_training.ipynb`.
+
+```
