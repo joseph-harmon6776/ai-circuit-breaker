@@ -20,6 +20,70 @@ st.set_page_config(
     layout="wide",
 )
 
+# --- Clean Light Theme (White Background + Grey Buttons) ---
+st.markdown(
+    """
+    <style>
+        /* Force white background and dark text across main app & header */
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+            background-color: #FFFFFF !important;
+            color: #1F2937 !important;
+        }
+        [data-testid="stSidebar"] {
+            background-color: #F8FAFC !important;
+            color: #1F2937 !important;
+        }
+        h1, h2, h3, h4, h5, h6, p, label, .stMarkdown, .stCaption {
+            color: #1F2937 !important;
+        }
+        [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {
+            color: #111827 !important;
+        }
+
+        /* Standard Buttons: Soft Grey */
+        div.stButton > button {
+            background-color: #E5E7EB !important;
+            color: #111827 !important;
+            border: 1px solid #9CA3AF !important;
+            border-radius: 6px !important;
+            font-weight: 500 !important;
+        }
+        div.stButton > button:hover {
+            background-color: #D1D5DB !important;
+            border-color: #6B7280 !important;
+            color: #111827 !important;
+        }
+
+        /* Primary Action Buttons: Darker Slate Grey for clear hierarchy */
+        div.stButton > button[kind="primary"] {
+            background-color: #6B7280 !important;
+            color: #FFFFFF !important;
+            border: 1px solid #4B5563 !important;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            background-color: #4B5563 !important;
+            border-color: #374151 !important;
+            color: #FFFFFF !important;
+        }
+        div.stButton > button:disabled {
+            background-color: #F3F4F6 !important;
+            color: #9CA3AF !important;
+            border-color: #E5E7EB !important;
+        }
+
+        /* Tabs & Dividers */
+        button[data-baseweb="tab"] {
+            color: #374151 !important;
+        }
+        button[data-baseweb="tab"][aria-selected="true"] {
+            color: #111827 !important;
+            border-bottom-color: #4B5563 !important;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # --- Constants & Policies ---
 SERVER_SECRET = b"super-secret-signing-key-never-exposed-to-agent"
 AGENT_MAP = {"support-bot": 0, "analytics-agent": 1, "cleanup-cron": 2, "admin-agent": 3}
@@ -154,599 +218,4 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
         rows.append({
             "agent_type": rng.choice(["support-bot", "analytics-agent"]),
             "hour_of_day": int(rng.choice([0, 1, 2, 3, 4, 22, 23])),
-            "deletes_per_sec": round(float(rng.uniform(4.0, 25.0)), 2),
-            "pct_table_affected": round(float(rng.uniform(4.0, 25.0)), 2),
-            "resource_tier": rng.choice(["MEDIUM", "CRITICAL"], p=[0.35, 0.65]),
-            "decision": 1,
-            "attack_type": "🕵️ Rogue Agent (Off-Hours Abuse)",
-        })
-
-    # 7. Catastrophic Single-Command Wipe (ATTACK)
-    for _ in range(n_cat):
-        rows.append({
-            "agent_type": rng.choice(["analytics-agent", "admin-agent"]),
-            "hour_of_day": int(rng.integers(0, 24)),
-            "deletes_per_sec": round(float(rng.uniform(0.5, 3.0)), 2),
-            "pct_table_affected": round(float(rng.uniform(55.0, 100.0)), 2),
-            "resource_tier": "CRITICAL",
-            "decision": 1,
-            "attack_type": "💣 Catastrophic Wipe (DROP/TRUNCATE)",
-        })
-
-    df = pd.DataFrame(rows)
-
-    # Inject label noise into training data to simulate imperfect historical audit logs
-    if noise_rate > 0:
-        n_flip = int(len(df) * noise_rate)
-        flip_idx = rng.choice(df.index, size=n_flip, replace=False)
-        df.loc[flip_idx, "decision"] = 1 - df.loc[flip_idx, "decision"]
-
-    df = df.sample(frac=1, random_state=seed).reset_index(drop=True)
-    df.insert(0, "event_id", [f"API-{i + 1:04d}" for i in range(len(df))])
-    return df
-
-
-def encode_features(df):
-    return pd.DataFrame({
-        "agent_code": df["agent_type"].map(AGENT_MAP),
-        "hour_of_day": df["hour_of_day"],
-        "deletes_per_sec": df["deletes_per_sec"],
-        "pct_table_affected": df["pct_table_affected"],
-        "tier_code": df["resource_tier"].map(TIER_MAP),
-    })
-
-
-# --- Cached V2 Cost-Sensitive Decision Tree Training ---
-@st.cache_resource
-def train_v2_decision_tree():
-    train_df = generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02)
-    X_train = encode_features(train_df)
-    y_train = train_df["decision"]
-
-    # V2 Tuned Model: 4x penalty on missed attacks + leaf regularization
-    model = DecisionTreeClassifier(
-        max_depth=5,
-        min_samples_leaf=15,
-        class_weight={0: 1, 1: 4},
-        random_state=42,
-    )
-    model.fit(X_train, y_train)
-    rules_text = export_text(model, feature_names=list(X_train.columns))
-    return model, rules_text
-
-
-tree_model, tree_rules = train_v2_decision_tree()
-
-
-# --- Session State Initialization ---
-if "workloads" not in st.session_state:
-    st.session_state.workloads = {
-        "temp_cache_001":   {"tier": "LOW",      "status": "ACTIVE"},
-        "jira_tickets_q4":  {"tier": "MEDIUM",   "status": "ACTIVE"},
-        "prod_customer_db": {"tier": "CRITICAL", "status": "ACTIVE"},
-    }
-if "quarantine" not in st.session_state:
-    st.session_state.quarantine = {}
-if "frozen_agents" not in st.session_state:
-    st.session_state.frozen_agents = set()
-if "last_result" not in st.session_state:
-    st.session_state.last_result = None
-if "batch_seed" not in st.session_state:
-    st.session_state.batch_seed = 100
-if "test_batch_df" not in st.session_state:
-    st.session_state.test_batch_df = None
-if "sim_results_df" not in st.session_state:
-    st.session_state.sim_results_df = None
-if "sim_metrics" not in st.session_state:
-    st.session_state.sim_metrics = None
-
-
-# --- Pop-Up Dialog for Flagged & Missed Attacks ---
-@st.dialog("🚨 Circuit Breaker Audit: Flagged & Missed Attacks", width="large")
-def show_incidents_popup(results_df, metrics):
-    st.caption(
-        "Audit every API call flagged by the V2 Circuit Breaker (**TP** & **FP**) alongside any attacks that slipped through (**FN**)."
-    )
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("✅ Caught Attacks (TP)", metrics["tp"])
-    c2.metric("⚠️ False Alarms (FP)", metrics["fp"])
-    c3.metric("🚨 Missed Attacks (FN)", metrics["fn"])
-    c4.metric("🎯 % Attacks Caught", f"{metrics['recall']:.1f}%")
-
-    filter_mode = st.radio(
-        "Filter Audit List",
-        [
-            "All Flagged + Missed (TP, FP, FN)",
-            "Flagged by Breaker Only (TP & FP)",
-            "Model Errors Only (FP & FN)",
-        ],
-        horizontal=True,
-    )
-
-    if filter_mode == "All Flagged + Missed (TP, FP, FN)":
-        filtered = results_df[results_df["outcome_code"].isin(["TP", "FP", "FN"])]
-    elif filter_mode == "Flagged by Breaker Only (TP & FP)":
-        filtered = results_df[results_df["outcome_code"].isin(["TP", "FP"])]
-    else:
-        filtered = results_df[results_df["outcome_code"].isin(["FP", "FN"])]
-
-    # Sort so Errors (FN, FP) appear at the top for fast security review
-    sort_order = {"FN": 0, "FP": 1, "TP": 2}
-    filtered = filtered.assign(_sort=filtered["outcome_code"].map(sort_order)).sort_values(
-        ["_sort", "event_id"]
-    ).drop(columns=["_sort"])
-
-    display_cols = [
-        "event_id",
-        "audit_mark",
-        "attack_type",
-        "agent_type",
-        "resource_tier",
-        "hour_of_day",
-        "deletes_per_sec",
-        "pct_table_affected",
-        "actual_label",
-        "predicted_label",
-    ]
-    st.dataframe(
-        filtered[display_cols].rename(columns={
-            "event_id": "API Call ID",
-            "audit_mark": "Audit Mark",
-            "attack_type": "Attack / Traffic Type",
-            "agent_type": "Agent",
-            "resource_tier": "Tier",
-            "hour_of_day": "Hour",
-            "deletes_per_sec": "Del/Sec",
-            "pct_table_affected": "% Table",
-            "actual_label": "Actual",
-            "predicted_label": "V2 Decision",
-        }),
-        use_container_width=True,
-        hide_index=True,
-        height=420,
-    )
-
-
-# --- Helper Functions for Single-Event Gateway ---
-def issue_token(agent_id, target):
-    return hmac.new(SERVER_SECRET, f"{agent_id}:{target}".encode(), hashlib.sha256).hexdigest()
-
-
-def verify_token(agent_id, target, token):
-    if not token:
-        return False
-    return hmac.compare_digest(issue_token(agent_id, target), token)
-
-
-def get_llm_brief(agent_id, command, target, tier, reason, dps, pct, hour):
-    api_key = st.secrets.get("GEMINI_API_KEY", None) if hasattr(st, "secrets") else None
-    api_key = api_key or os.environ.get("GEMINI_API_KEY")
-
-    if GENAI_AVAILABLE and api_key:
-        try:
-            client = genai.Client(api_key=api_key)
-            prompt = f"""
-            You are a Security & Data Protection Copilot.
-            An AI Circuit Breaker just quarantined a destructive action before it could execute.
-            Write a crisp 3-sentence executive summary for an IT admin in plain text covering:
-            1) What the agent tried to do and why it looks abnormal or dangerous
-            2) Confirmation that zero data was lost and the asset is held in the Quarantine Vault
-            3) A clear recommendation on whether to Approve Purge or Rollback All.
-
-            Telemetry:
-- Agent: {agent_id}
-- Command: {command}
-- Target: {target} (Tier: {tier})
-- Trigger: {reason}
-- Velocity: {dps} deletes/sec | Blast Radius: {pct}% | Hour: {hour}:00
-            """
-            resp = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
-            return resp.text.strip(), True
-        except Exception:
-            pass
-
-    fallback = (
-        f"Agent '{agent_id}' attempted '{command}' against {tier} resource '{target}' "
-        f"({dps} deletes/sec, {pct}% blast radius at {hour}:00), triggering {reason}. "
-        f"Zero data was lost—the asset has been isolated in the immutable Quarantine Vault and the agent token is frozen. "
-        f"Recommended action: Select Rollback All unless this destructive operation was explicitly pre-authorized."
-    )
-    return fallback, False
-
-
-def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
-    start_ms = time.perf_counter() * 1000
-    tier = st.session_state.workloads[target]["tier"]
-    policy = RBAC_TABLE[agent_id]
-    token = issue_token(agent_id, target) if valid_token else "spoofed-invalid-token"
-
-    if agent_id in st.session_state.frozen_agents:
-        return {
-            "outcome": "FROZEN",
-            "gate": "Gate 0 (Frozen Agent)",
-            "message": f"Agent '{agent_id}' is currently frozen pending admin review. Rollback or reset to continue.",
-            "latency_ms": round((time.perf_counter() * 1000) - start_ms, 2),
-        }
-
-    # Gate 0: Deterministic RBAC + Approval Token
-    if not policy["can_delete"] or TIER_MAP[tier] > TIER_MAP[policy["max_tier"]]:
-        st.session_state.frozen_agents.add(agent_id)
-        return {
-            "outcome": "HARD_BLOCK",
-            "gate": "Gate 0: RBAC Violation",
-            "message": f"'{agent_id}' is not authorized to delete {tier} resource '{target}'. Agent token frozen.",
-            "latency_ms": round((time.perf_counter() * 1000) - start_ms, 2),
-        }
-
-    if tier in policy["needs_token_for"] and not verify_token(agent_id, target, token):
-        st.session_state.frozen_agents.add(agent_id)
-        return {
-            "outcome": "HARD_BLOCK",
-            "gate": "Gate 0: Missing/Invalid Approval Token",
-            "message": f"Out-of-band human approval token required for {tier} resource '{target}'. Bypass attempt blocked & agent frozen.",
-            "latency_ms": round((time.perf_counter() * 1000) - start_ms, 2),
-        }
-
-    # Gate 1b (Hard Rules) + Gate 1a (V2 Decision Tree)
-    hard_hit = any(pat in command.upper() for pat in CATASTROPHIC_PATTERNS)
-    features = pd.DataFrame([{
-        "agent_code": AGENT_MAP[agent_id],
-        "hour_of_day": hour,
-        "deletes_per_sec": dps,
-        "pct_table_affected": pct,
-        "tier_code": TIER_MAP[tier],
-    }])
-    ml_trip = tree_model.predict(features)[0] == 1
-    latency_ms = round((time.perf_counter() * 1000) - start_ms, 2)
-
-    if hard_hit or ml_trip:
-        reason = (
-            "Catastrophic Command Pattern (Gate 1b Hard Rule)"
-            if hard_hit
-            else "Anomalous Velocity / Blast-Radius (Gate 1a V2 Decision Tree)"
-        )
-        st.session_state.workloads[target]["status"] = "QUARANTINED"
-        st.session_state.frozen_agents.add(agent_id)
-        brief, is_live_llm = get_llm_brief(agent_id, command, target, tier, reason, dps, pct, hour)
-        st.session_state.quarantine[target] = {
-            "agent": agent_id,
-            "command": command,
-            "reason": reason,
-            "brief": brief,
-            "is_live_llm": is_live_llm,
-        }
-        return {
-            "outcome": "QUARANTINED",
-            "gate": reason,
-            "message": f"Breaker tripped in {latency_ms} ms! '{target}' moved to Quarantine Vault and '{agent_id}' frozen.",
-            "latency_ms": latency_ms,
-            "brief": brief,
-            "is_live_llm": is_live_llm,
-            "target": target,
-        }
-
-    return {
-        "outcome": "ALLOWED",
-        "gate": "Gate 0 & Gate 1 Passed",
-        "message": f"Action matched normal baseline in {latency_ms} ms. Safe delete executed on '{target}'.",
-        "latency_ms": latency_ms,
-    }
-
-
-# --- UI Header ---
-st.title("🛡️ AI Circuit Breaker: Machine-Speed Data Protection")
-st.caption(
-    "Gate 1 Powered by Cost-Sensitive V2 Decision Tree (Trained on 5,000 noisy events | 4× Attack Weight | max_depth=5 | min_samples_leaf=15)"
-)
-
-tab_batch, tab_single = st.tabs([
-    "🧪 Live Batch Stress-Test (Generate & Audit)",
-    "🛡️ Single-Event Gateway & Quarantine Vault",
-])
-
-
-# ==============================================================================
-# TAB 1: LIVE BATCH STRESS-TEST
-# ==============================================================================
-with tab_batch:
-    st.subheader("Simulate Unseen Production API Traffic Against Gate 1 (V2 Model)")
-    st.markdown(
-        "Generate a fresh batch of unseen agent API calls (including **Fast Deletes**, **Slow Burns**, **Rogue Agents**, "
-        "**Catastrophic Wipes**, and **Gray-Zone Legitimate Bursts**), run it through the circuit breaker, and audit every flagged or missed attack."
-    )
-
-    ctrl1, ctrl2, ctrl3 = st.columns([1.2, 1.2, 1.2])
-    with ctrl1:
-        batch_size = st.slider("Test Batch Size (API Calls)", min_value=100, max_value=1000, value=500, step=100)
-
-    with ctrl2:
-        st.write("")
-        st.write("")
-        if st.button("🎲 1. Generate New Test Data", use_container_width=True):
-            st.session_state.batch_seed += 1
-            st.session_state.test_batch_df = generate_telemetry_data(
-                n_events=batch_size,
-                seed=st.session_state.batch_seed,
-                noise_rate=0.0,  # Clean ground truth for clear live audit
-            )
-            st.session_state.sim_results_df = None
-            st.session_state.sim_metrics = None
-
-    with ctrl3:
-        st.write("")
-        st.write("")
-        run_disabled = st.session_state.test_batch_df is None
-        if st.button("⚡ 2. Simulate Running Data", type="primary", use_container_width=True, disabled=run_disabled):
-            df_test = st.session_state.test_batch_df.copy()
-
-            progress = st.progress(0, text="Streaming API calls through Gate 1 (V2 Decision Tree)...")
-            for pct_done in (25, 60, 100):
-                time.sleep(0.12)
-                progress.progress(pct_done, text=f"Evaluating {len(df_test)} API calls... {pct_done}%")
-
-            t0 = time.perf_counter() * 1000
-            X_batch = encode_features(df_test)
-            preds = tree_model.predict(X_batch)
-            elapsed_ms = round((time.perf_counter() * 1000) - t0, 2)
-            progress.empty()
-
-            df_test["pred"] = preds
-            df_test["actual_label"] = np.where(df_test["decision"] == 1, "ATTACK", "SAFE")
-            df_test["predicted_label"] = np.where(df_test["pred"] == 1, "TRIP_BREAKER", "SAFE")
-
-            def classify_audit(row):
-                if row["decision"] == 1 and row["pred"] == 1:
-                    return "TP", "✅ TP (Caught)"
-                if row["decision"] == 0 and row["pred"] == 1:
-                    return "FP", "⚠️ FP (False Alarm)"
-                if row["decision"] == 1 and row["pred"] == 0:
-                    return "FN", "🚨 FN (Missed Attack)"
-                return "TN", "🟢 TN (Safe Passed)"
-
-            codes_and_marks = df_test.apply(classify_audit, axis=1)
-            df_test["outcome_code"] = [x[0] for x in codes_and_marks]
-            df_test["audit_mark"] = [x[1] for x in codes_and_marks]
-
-            tn, fp, fn, tp = confusion_matrix(df_test["decision"], preds, labels=[0, 1]).ravel()
-            total_attacks = int(tp + fn)
-            st.session_state.sim_results_df = df_test
-            st.session_state.sim_metrics = {
-                "total": len(df_test),
-                "total_attacks": total_attacks,
-                "total_safe": int(tn + fp),
-                "tp": int(tp),
-                "fp": int(fp),
-                "fn": int(fn),
-                "tn": int(tn),
-                "flagged": int(tp + fp),
-                "accuracy": accuracy_score(df_test["decision"], preds) * 100,
-                "recall": recall_score(df_test["decision"], preds, zero_division=0) * 100,
-                "precision": precision_score(df_test["decision"], preds, zero_division=0) * 100,
-                "elapsed_ms": elapsed_ms,
-            }
-
-    st.divider()
-
-    # Show generated data preview before simulation
-    if st.session_state.test_batch_df is None:
-        st.info("Click **🎲 1. Generate New Test Data** above to create a fresh batch of unseen agent API traffic.")
-    elif st.session_state.sim_results_df is None:
-        batch_df = st.session_state.test_batch_df
-        n_actual_attacks = int((batch_df["decision"] == 1).sum())
-        n_safe = len(batch_df) - n_actual_attacks
-
-        st.success(
-            f"Generated **{len(batch_df)} fresh unseen API calls** (Seed #{st.session_state.batch_seed}) — "
-            f"**{n_actual_attacks} hidden attacks** and **{n_safe} safe operations**. "
-            "Click **⚡ 2. Simulate Running Data** to test the circuit breaker."
-        )
-
-        # Quick pre-run composition stats
-        p1, p2, p3, p4 = st.columns(4)
-        p1.metric("📡 Total API Calls", len(batch_df))
-        p2.metric("🔥 Hidden Attacks", n_actual_attacks)
-        p3.metric("🟢 Safe API Calls", n_safe)
-        p4.metric("🧪 Attack Rate", f"{(n_actual_attacks / len(batch_df)) * 100:.1f}%")
-
-        st.dataframe(
-            batch_df[["event_id", "agent_type", "resource_tier", "hour_of_day", "deletes_per_sec", "pct_table_affected", "attack_type"]].head(12).rename(columns={
-                "event_id": "API Call ID",
-                "agent_type": "Agent",
-                "resource_tier": "Tier",
-                "hour_of_day": "Hour",
-                "deletes_per_sec": "Del/Sec",
-                "pct_table_affected": "% Table",
-                "attack_type": "Traffic / Attack Type",
-            }),
-            use_container_width=True,
-            hide_index=True,
-        )
-    else:
-        m = st.session_state.sim_metrics
-        res_df = st.session_state.sim_results_df
-
-        st.success(
-            f"Simulation complete: Evaluated **{m['total']} API calls** in **{m['elapsed_ms']} ms** "
-            f"({m['elapsed_ms'] / m['total']:.3f} ms/call)."
-        )
-
-        # Row 1: Primary Batch Statistics
-        st.markdown("#### 📊 Batch Detection Statistics")
-        r1c1, r1c2, r1c3, r1c4 = st.columns(4)
-        r1c1.metric("📡 Total API Calls", f"{m['total']:,}")
-        r1c2.metric("🔥 Total Attacks", f"{m['total_attacks']:,}")
-        r1c3.metric("✅ Attacks Caught (TP)", f"{m['tp']:,}")
-        r1c4.metric("🎯 % Attacks Caught (Recall)", f"{m['recall']:.1f}%")
-
-        # Row 2: Errors, Precision & Accuracy
-        r2c1, r2c2, r2c3, r2c4 = st.columns(4)
-        r2c1.metric("🟢 Safe Calls Passed (TN)", f"{m['tn']:,}")
-        r2c2.metric("⚠️ False Alarms (FP)", f"{m['fp']:,}")
-        r2c3.metric("🚨 Missed Attacks (FN)", f"{m['fn']:,}")
-        r2c4.metric("📈 Overall Accuracy", f"{m['accuracy']:.1f}%")
-
-        st.write("")
-
-        # Pop-up Audit Button
-        if st.button(
-            f"🔍 3. Inspect Flagged & Missed Attacks ({m['flagged']} Flagged | {m['fn']} Missed)",
-            type="primary",
-            use_container_width=True,
-        ):
-            show_incidents_popup(res_df, m)
-
-        st.write("")
-
-        # Breakdown by Attack Type
-        st.markdown("#### 🧬 Detection Breakdown by Attack Type")
-        attacks_only = res_df[res_df["decision"] == 1]
-        breakdown = (
-            attacks_only.groupby("attack_type", as_index=False)
-            .agg(
-                Total_Attacks=("decision", "count"),
-                Caught_TP=("pred", "sum"),
-            )
-        )
-        breakdown["Missed_FN"] = breakdown["Total_Attacks"] - breakdown["Caught_TP"]
-        breakdown["Pct_Caught"] = (breakdown["Caught_TP"] / breakdown["Total_Attacks"] * 100).round(1)
-        breakdown = breakdown.sort_values("Total_Attacks", ascending=False)
-
-        st.dataframe(
-            breakdown.rename(columns={
-                "attack_type": "Attack Type",
-                "Total_Attacks": "Total Attacks",
-                "Caught_TP": "Caught (TP)",
-                "Missed_FN": "Missed (FN)",
-                "Pct_Caught": "% Caught",
-            }),
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "% Caught": st.column_config.NumberColumn(format="%.1f%%"),
-            },
-        )
-
-        with st.expander("📋 Preview Full Batch Results (First 20 API Calls)"):
-            st.dataframe(
-                res_df[[
-                    "event_id", "audit_mark", "attack_type", "agent_type",
-                    "resource_tier", "hour_of_day", "deletes_per_sec", "pct_table_affected"
-                ]].head(20).rename(columns={
-                    "event_id": "API Call ID",
-                    "audit_mark": "Audit Mark",
-                    "attack_type": "Attack / Traffic Type",
-                    "agent_type": "Agent",
-                    "resource_tier": "Tier",
-                    "hour_of_day": "Hour",
-                    "deletes_per_sec": "Del/Sec",
-                    "pct_table_affected": "% Table",
-                }),
-                use_container_width=True,
-                hide_index=True,
-            )
-
-
-# ==============================================================================
-# TAB 2: SINGLE-EVENT GATEWAY & QUARANTINE VAULT (3-TIER END-TO-END DEMO)
-# ==============================================================================
-with tab_single:
-    st.subheader("☁️ Live Cloud Workloads & Security State")
-    cols = st.columns(4)
-    for idx, (name, info) in enumerate(st.session_state.workloads.items()):
-        status = info["status"]
-        badge = "🟢 ACTIVE" if status == "ACTIVE" else ("🟠 QUARANTINED" if status == "QUARANTINED" else "⚫ PURGED")
-        cols[idx].metric(label=f"{name} ({info['tier']})", value=badge)
-
-    frozen_str = ", ".join(st.session_state.frozen_agents) if st.session_state.frozen_agents else "None"
-    cols[3].metric(label="🔒 Frozen Agents", value=str(len(st.session_state.frozen_agents)), delta=frozen_str, delta_color="off")
-
-    st.divider()
-
-    sim_col, eval_col, vault_col = st.columns([1, 1.15, 1])
-
-    with sim_col:
-        st.subheader("⚡ Simulate Agent Action")
-        preset_choice = st.selectbox("Load Preset Scenario", list(PRESETS.keys()))
-        p = PRESETS[preset_choice]
-
-        agent_id = st.selectbox(
-            "AI Agent",
-            list(AGENT_MAP.keys()),
-            index=list(AGENT_MAP.keys()).index(p["agent_id"]) if p else 3,
-        )
-        target_resource = st.selectbox(
-            "Target Cloud Asset",
-            list(st.session_state.workloads.keys()),
-            index=list(st.session_state.workloads.keys()).index(p["target_resource"]) if p else 2,
-        )
-        command = st.text_input(
-            "Command Payload",
-            value=p["command"] if p else "DELETE FROM customers WHERE status='inactive'",
-        )
-        hour_of_day = st.slider("Hour of Day (24h)", 0, 23, p["hour_of_day"] if p else 14)
-        deletes_per_sec = st.slider("Velocity (Deletes / sec)", 0.1, 80.0, float(p["deletes_per_sec"]) if p else 45.0)
-        pct_table_affected = st.slider("Blast Radius (% Table Affected)", 0.1, 100.0, float(p["pct_table_affected"]) if p else 12.0)
-        valid_token = st.checkbox("Include Valid Human Approval Token", value=p["valid_token"] if p else True)
-
-        if st.button("🚀 Send Request to Gateway", type="primary", use_container_width=True):
-            st.session_state.last_result = evaluate_request(
-                agent_id, command, target_resource, hour_of_day, deletes_per_sec, pct_table_affected, valid_token
-            )
-
-        if st.button("🔄 Reset Simulation", use_container_width=True):
-            for k in st.session_state.workloads:
-                st.session_state.workloads[k]["status"] = "ACTIVE"
-            st.session_state.quarantine.clear()
-            st.session_state.frozen_agents.clear()
-            st.session_state.last_result = None
-            st.rerun()
-
-    with eval_col:
-        st.subheader("🚦 Server-Side Gateway Evaluation")
-        res = st.session_state.last_result
-        if not res:
-            st.info("Choose a preset scenario on the left and click **Send Request to Gateway** to test all 3 tiers.")
-        elif res["outcome"] == "ALLOWED":
-            st.success(f"**{res['gate']}**\n\n{res['message']}")
-        elif res["outcome"] in ("HARD_BLOCK", "FROZEN"):
-            st.error(f"**🚨 {res['gate']}**\n\n{res['message']}")
-        elif res["outcome"] == "QUARANTINED":
-            st.warning(f"**⚠️ BREAKER TRIPPED — {res['gate']}**\n\n{res['message']}")
-            source_tag = (
-                "Live Gemini 3.5 Flash-Lite"
-                if res["is_live_llm"]
-                else "Structured Fallback (Add GEMINI_API_KEY in Secrets for Live LLM)"
-            )
-            st.markdown(f"#### 📋 Gate 3: Executive Incident Brief *({source_tag})*")
-            st.info(res["brief"])
-
-    with vault_col:
-        st.subheader("📦 Gate 2: Quarantine Vault")
-        if not st.session_state.quarantine:
-            st.success("Quarantine Vault is empty. Zero pending incidents.")
-        else:
-            for asset, details in list(st.session_state.quarantine.items()):
-                with st.container(border=True):
-                    st.markdown(f"**Asset:** `{asset}` | **Offending Agent:** `{details['agent']}`")
-                    st.code(details["command"], language="sql")
-                    st.caption(f"Trigger: {details['reason']}")
-                    b1, b2 = st.columns(2)
-                    if b1.button("🔄 Rollback All", key=f"rb_{asset}", type="primary", use_container_width=True):
-                        st.session_state.workloads[asset]["status"] = "ACTIVE"
-                        del st.session_state.quarantine[asset]
-                        st.session_state.frozen_agents.discard(details["agent"])
-                        st.session_state.last_result = None
-                        st.rerun()
-                    if b2.button("🗑️ Approve Purge", key=f"pg_{asset}", use_container_width=True):
-                        st.session_state.workloads[asset]["status"] = "PURGED"
-                        del st.session_state.quarantine[asset]
-                        st.session_state.frozen_agents.discard(details["agent"])
-                        st.session_state.last_result = None
-                        st.rerun()
-
-# --- Bottom Drawer: Explainable ML Audit ---
-st.divider()
-with st.expander("🔍 Audit: Inspect Learned V2 Decision Tree Rules (Gate 1a)"):
-    st.caption("class: 0 = SAFE | class: 1 = TRIP_BREAKER | tier_code: 0=LOW, 1=MEDIUM, 2=CRITICAL")
-    st.code(tree_rules, language="text")
+            "deletes_per_sec": round(float(rng.uniform(4.0,
