@@ -419,10 +419,10 @@ if "multiseed_results" not in st.session_state:
 
 
 # --- Pop-Up Dialog for Flagged & Missed Attacks ---
-@st.dialog("🚨 Circuit Breaker Audit: Flagged & Missed Attacks", width="large")
+@st.dialog("🚨 Circt Breaker Audit: Flagged & Missed Attacks", width="large")
 def show_incidents_popup(results_df, metrics):
     st.caption(
-        "Audit every API call flagged by the V2 Circuit Breaker (**TP** & **FP**) alongside any attacks that slipped through (**FN**)."
+        "Audit every API call flagged by the V2 Circt Breaker (**TP** & **FP**) alongside any attacks that slipped through (**FN**)."
     )
 
     c1, c2, c3, c4 = st.columns(4)
@@ -612,7 +612,7 @@ def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
 
 
 # --- UI Header ---
-header_img = os.path.join(os.path.dirname(__file__), "circuit_breaker.png")
+header_img = os.path.join(os.path.dirname(__file__), "logo.jpeg")
 st.image(header_img, use_container_width=True)
 
 st.subheader("Proof of Concept for defense against rogue agents and data deletion at 'machine speed' created by Joseph Harmon")
