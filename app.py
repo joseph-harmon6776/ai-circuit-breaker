@@ -20,64 +20,89 @@ st.set_page_config(
     layout="wide",
 )
 
-# --- Clean Light Theme (White Background + Grey Buttons) ---
+# --- White Background, #9cc0ff Buttons, Black Fonts (Tables Untouched) ---
 st.markdown(
     """
     <style>
-        /* Force white background and dark text across main app & header */
+        /* White background & black text across the main page */
         .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
             background-color: #FFFFFF !important;
-            color: #1F2937 !important;
+            color: #000000 !important;
         }
         [data-testid="stSidebar"] {
             background-color: #F8FAFC !important;
-            color: #1F2937 !important;
+            color: #000000 !important;
         }
-        h1, h2, h3, h4, h5, h6, label, .stMarkdown, .stCaption {
-            color: #1F2937 !important;
+        h1, h2, h3, h4, h5, h6, label, .stMarkdown, .stMarkdown p, .stCaption {
+            color: #000000 !important;
         }
         [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {
-            color: #111827 !important;
+            color: #000000 !important;
         }
 
-        /* Standard Buttons: Soft Grey */
-        div.stButton > button {
-            background-color: #E5E7EB !important;
-            color: #111827 !important;
+        /* Alert Banners: Light background with crisp black text */
+        [data-testid="stAlert"] {
+            background-color: #F3F4F6 !important;
             border: 1px solid #9CA3AF !important;
             border-radius: 6px !important;
+        }
+        [data-testid="stAlert"] p, [data-testid="stAlert"] div {
+            color: #000000 !important;
             font-weight: 500 !important;
         }
-        div.stButton > button:hover {
-            background-color: #afb3ba !important;
-            border-color: #afb3ba !important;
-            color: #111827 !important;
-        }
 
-        /* Primary Action Buttons: Darker Slate Grey for clear hierarchy */
-        div.stButton > button[kind="primary"] {
-            background-color: #afb3ba !important;
-            color: #FFFFFF !important;
-            border: 1px solid #4B5563 !important;
+        /* ALL Buttons (Standard & Primary): #9cc0ff with black text */
+        div.stButton > button,
+        div.stButton > button[kind="primary"],
+        button[data-testid="stBaseButton-primary"],
+        button[data-testid="stBaseButton-secondary"] {
+            background-color: #9cc0ff !important;
+            color: #000000 !important;
+            border: 1px solid #6b9eff !important;
+            border-radius: 6px !important;
         }
-        div.stButton > button[kind="primary"]:hover {
-            background-color: #afb3ba !important;
-            border-color: #374151 !important;
-            color: #FFFFFF !important;
+        div.stButton > button p,
+        button[data-testid="stBaseButton-primary"] p,
+        button[data-testid="stBaseButton-secondary"] p {
+            color: #000000 !important;
+            font-weight: 600 !important;
+        }
+        div.stButton > button:hover,
+        button[data-testid="stBaseButton-primary"]:hover,
+        button[data-testid="stBaseButton-secondary"]:hover {
+            background-color: #7aa7ff !important;
+            border-color: #4d88ff !important;
+            color: #000000 !important;
         }
         div.stButton > button:disabled {
-            background-color: #afb3ba !important;
-            color: #9CA3AF !important;
-            border-color: #E5E7EB !important;
+            background-color: #E5E7EB !important;
+            border-color: #D1D5DB !important;
+        }
+        div.stButton > button:disabled p {
+            color: #6B7280 !important;
         }
 
-        /* Tabs & Dividers */
-        button[data-baseweb="tab"] {
-            color: #374151 !important;
+        /* Slider Track & Handle */
+        div[data-baseweb="slider"] > div > div {
+            background-color: #CBD5E1 !important;
+            height: 6px !important;
         }
-        button[data-baseweb="tab"][aria-selected="true"] {
-            color: #afb3ba !important;
-            border-bottom-color: #4B5563 !important;
+        div[data-baseweb="slider"] div[role="slider"] {
+            background-color: #9cc0ff !important;
+            border: 2px solid #4d88ff !important;
+        }
+
+        /* Top Navigation Tabs */
+        button[data-baseweb="tab"] p {
+            color: #000000 !important;
+            font-weight: 500 !important;
+        }
+        button[data-baseweb="tab"][aria-selected="true"] p {
+            color: #000000 !important;
+            font-weight: 700 !important;
+        }
+        div[data-baseweb="tab-highlight"] {
+            background-color: #9cc0ff !important;
         }
     </style>
     """,
