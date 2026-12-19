@@ -24,43 +24,8 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-        /* White background & black text across the main page */
-        .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
-            background-color: #FFFFFF !important;
-            color: #000000 !important;
-        }
-        [data-testid="stSidebar"] {
-            background-color: #F8FAFC !important;
-            color: #000000 !important;
-        }
-        h1, h2, h3, h4, h5, h6, label, .stMarkdown, .stMarkdown p, .stCaption {
-            color: #000000 !important;
-        }
-        [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {
-            color: #000000 !important;
-        }
-
-        /* FIX 1: Top Navigation Tabs (Force solid black on active & inactive tabs) */
-        div[data-baseweb="tab-list"] button[role="tab"],
-        div[data-baseweb="tab-list"] button[role="tab"] *,
-        [data-testid="stTabs"] button[aria-selected="false"],
-        [data-testid="stTabs"] button[aria-selected="false"] *,
-        [data-testid="stTabs"] button[aria-selected="true"],
-        [data-testid="stTabs"] button[aria-selected="true"] * {
-            color: #000000 !important;
-            -webkit-text-fill-color: #000000 !important;
-            opacity: 1 !important;
-        }
-        div[data-baseweb="tab-list"] button[role="tab"][aria-selected="true"] * {
-            font-weight: 700 !important;
-        }
-        div[data-baseweb="tab-highlight"] {
-            background-color: #9cc0ff !important;
-        }
-
-        /* FIX 2: ALL Buttons (Active & Disabled) use #9cc0ff with crisp black text */
+        /* All Buttons (Standard & Primary): #9cc0ff with crisp black text */
         div.stButton > button,
-        div.stButton > button[kind="primary"],
         button[data-testid="stBaseButton-primary"],
         button[data-testid="stBaseButton-secondary"] {
             background-color: #9cc0ff !important;
@@ -68,9 +33,9 @@ st.markdown(
             border: 1px solid #6b9eff !important;
             border-radius: 6px !important;
         }
-        div.stButton > button *,
-        button[data-testid="stBaseButton-primary"] *,
-        button[data-testid="stBaseButton-secondary"] * {
+        div.stButton > button p,
+        button[data-testid="stBaseButton-primary"] p,
+        button[data-testid="stBaseButton-secondary"] p {
             color: #000000 !important;
             font-weight: 600 !important;
         }
@@ -85,36 +50,7 @@ st.markdown(
         button[data-testid="stBaseButton-secondary"]:disabled {
             background-color: #9cc0ff !important;
             border: 1px solid #6b9eff !important;
-            opacity: 0.65 !important;
-        }
-        div.stButton > button:disabled * {
-            color: #000000 !important;
-        }
-
-        /* FIX 3: Alert Banners (Override inner dark navy container to light grey + black text) */
-        [data-testid="stAlert"],
-        [data-testid="stAlertContainer"],
-        [data-testid="stAlert"] > div,
-        div[role="alert"] {
-            background-color: #F3F4F6 !important;
-            color: #000000 !important;
-            border-color: #9CA3AF !important;
-            border-radius: 6px !important;
-        }
-        [data-testid="stAlert"] *,
-        [data-testid="stAlertContainer"] *,
-        div[role="alert"] * {
-            color: #000000 !important;
-        }
-
-        /* Slider Track & Handle */
-        div[data-baseweb="slider"] > div > div {
-            background-color: #CBD5E1 !important;
-            height: 6px !important;
-        }
-        div[data-baseweb="slider"] div[role="slider"] {
-            background-color: #9cc0ff !important;
-            border: 2px solid #4d88ff !important;
+            opacity: 0.55 !important;
         }
     </style>
     """,
