@@ -612,7 +612,9 @@ def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
 
 
 # --- UI Header ---
-st.title("🛡️ AI Circuit Breaker: Machine-Speed Data Protection")
+header_img = os.path.join(os.path.dirname(__file__), "circuit_breaker.png")
+st.image(header_img, use_container_width=True)
+
 st.subheader("Proof of Concept for defense against rogue agents and data deletion at 'machine speed' created by Joseph Harmon")
 st.caption(
     f"Gate 1 Powered by Cost-Sensitive V2 Decision Tree (Trained once on seed {TRAIN_SEED} | 5,000 noisy events | 4× Attack Weight | max_depth=5 | min_samples_leaf=15)"
