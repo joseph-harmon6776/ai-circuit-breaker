@@ -33,7 +33,7 @@ st.markdown(
             background-color: #F8FAFC !important;
             color: #1F2937 !important;
         }
-        h1, h2, h3, h4, h5, h6, p, label, .stMarkdown, .stCaption {
+        h1, h2, h3, h4, h5, h6, label, .stMarkdown, .stCaption {
             color: #1F2937 !important;
         }
         [data-testid="stMetricValue"], [data-testid="stMetricLabel"] {
@@ -49,24 +49,24 @@ st.markdown(
             font-weight: 500 !important;
         }
         div.stButton > button:hover {
-            background-color: #D1D5DB !important;
-            border-color: #6B7280 !important;
+            background-color: #afb3ba !important;
+            border-color: #afb3ba !important;
             color: #111827 !important;
         }
 
         /* Primary Action Buttons: Darker Slate Grey for clear hierarchy */
         div.stButton > button[kind="primary"] {
-            background-color: #6B7280 !important;
+            background-color: #afb3ba !important;
             color: #FFFFFF !important;
             border: 1px solid #4B5563 !important;
         }
         div.stButton > button[kind="primary"]:hover {
-            background-color: #4B5563 !important;
+            background-color: #afb3ba !important;
             border-color: #374151 !important;
             color: #FFFFFF !important;
         }
         div.stButton > button:disabled {
-            background-color: #F3F4F6 !important;
+            background-color: #afb3ba !important;
             color: #9CA3AF !important;
             border-color: #E5E7EB !important;
         }
@@ -76,7 +76,7 @@ st.markdown(
             color: #374151 !important;
         }
         button[data-baseweb="tab"][aria-selected="true"] {
-            color: #111827 !important;
+            color: #afb3ba !important;
             border-bottom-color: #4B5563 !important;
         }
     </style>
