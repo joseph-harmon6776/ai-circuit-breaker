@@ -473,6 +473,7 @@ def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
 
 # --- UI Header ---
 st.title("🛡️ AI Circuit Breaker: Machine-Speed Data Protection")
+st.subheader("Proof of Concept for defense against rogue agents and data deletion at "machine speed" created by Joseph Harmon")
 st.caption(
     "Gate 1 Powered by Cost-Sensitive V2 Decision Tree (Trained on 5,000 noisy events | 4× Attack Weight | max_depth=5 | min_samples_leaf=15)"
 )
