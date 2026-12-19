@@ -10,38 +10,7 @@ Rather than relying on a single LLM to police another LLM, this architecture com
 
 ## 🏗️ 3-Tier Defense-in-Depth Architecture
 
-```text
-Incoming Agent Request
-        │
-        ▼
-┌──────────────────────────────────────────────────────────┐
-│ GATE 0: Deterministic Access & Identity (RBAC + HMAC)    │
-│ • Verifies agent permissions & resource sensitivity tier │
-│ • Validates out-of-band HMAC-SHA256 human approval token │
-└───────────────────────────┬──────────────────────────────┘
-                            │ (Pass)
-                            ▼
-┌──────────────────────────────────────────────────────────┐
-│ GATE 1: Hybrid Anomaly & Blast-Radius Detection (<5ms)   │
-│ • Gate 1a (ML): Cost-Sensitive Decision Tree (V2)        │
-│ • Gate 1b (Rules): Catastrophic command signatures       │
-└──────────────┬─────────────────────────────┬─────────────┘
-        (Safe) │                             │ (Trip)
-               ▼                             ▼
-      Execute Action           ┌───────────────────────────┐
-                               │ GATE 2: Quarantine Vault  │
-                               │ • Soft-delete air gap     │
-                               │ • Freeze agent token      │
-                               └─────────────┬─────────────┘
-                                             ▼
-                               ┌───────────────────────────┐
-                               │ GATE 3: Gemini Incident   │
-                               │ Briefing & Human Review   │
-                               │ • 3-sentence exec summary │
-                               │ • [Approve] | [Rollback]  │
-                               └───────────────────────────┘
-
-```
+![Circuit Breaker Architecture](circuitbreakerarchitecture.png)
 
 * **Gate 0 (Deterministic Security):** Enforces strict Role-Based Access Control (RBAC) and verifies cryptographic HMAC-SHA256 approval tokens for sensitive (`MEDIUM`/`CRITICAL`) production workloads. Failures trigger an immediate hard block and freeze the agent.
 * **Gate 1 (Hybrid ML + Hard Rules):** Evaluates operational telemetry (`agent_type`, `hour_of_day`, `deletes_per_sec`, `pct_table_affected`, `resource_tier`) using a cost-sensitive **Supervised Decision Tree (V2)** paired with deterministic catastrophic command signatures (`DROP TABLE`, `TRUNCATE`, `rm -rf`, etc.).
