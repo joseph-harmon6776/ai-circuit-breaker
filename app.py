@@ -40,15 +40,18 @@ st.markdown(
             color: #000000 !important;
         }
 
-        /* FIX 1: Top Navigation Tabs (Make both active & inactive tabs solid black) */
-        button[data-baseweb="tab"],
-        button[data-baseweb="tab"] *,
-        [data-testid="stTabs"] button,
-        [data-testid="stTabs"] button * {
+        /* FIX 1: Top Navigation Tabs (Force solid black on active & inactive tabs) */
+        div[data-baseweb="tab-list"] button[role="tab"],
+        div[data-baseweb="tab-list"] button[role="tab"] *,
+        [data-testid="stTabs"] button[aria-selected="false"],
+        [data-testid="stTabs"] button[aria-selected="false"] *,
+        [data-testid="stTabs"] button[aria-selected="true"],
+        [data-testid="stTabs"] button[aria-selected="true"] * {
             color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
             opacity: 1 !important;
         }
-        button[data-baseweb="tab"][aria-selected="true"] * {
+        div[data-baseweb="tab-list"] button[role="tab"][aria-selected="true"] * {
             font-weight: 700 !important;
         }
         div[data-baseweb="tab-highlight"] {
