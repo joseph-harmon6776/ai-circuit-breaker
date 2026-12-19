@@ -612,7 +612,7 @@ def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
 
 
 # --- UI Header ---
-header_img = os.path.join(os.path.dirname(__file__), "wide_logo.jpeg")
+header_img = os.path.join(os.path.dirname(__file__), "logo_wide.jpeg")
 st.image(header_img, use_container_width=True)
 
 st.subheader("Proof of Concept for defense against rogue agents and data deletion at 'machine speed' created by Joseph Harmon")
