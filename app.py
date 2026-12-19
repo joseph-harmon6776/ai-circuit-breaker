@@ -704,5 +704,106 @@ with tab_batch:
             )
 
 
+# TAB 2: SINGLE-EVENT GATEWAY & QUARANTINE VAULT (3-TIER END-TO-END DEMO)
 # ==============================================================================
-# TAB 2:
+with tab_single:
+    st.subheader("☁️ Live Cloud Workloads & Security State")
+    cols = st.columns(4)
+    for idx, (name, info) in enumerate(st.session_state.workloads.items()):
+        status = info["status"]
+        badge = "🟢 ACTIVE" if status == "ACTIVE" else ("🟠 QUARANTINED" if status == "QUARANTINED" else "⚫ PURGED")
+        cols[idx].metric(label=f"{name} ({info['tier']})", value=badge)
+
+    frozen_str = ", ".join(st.session_state.frozen_agents) if st.session_state.frozen_agents else "None"
+    cols[3].metric(label="🔒 Frozen Agents", value=str(len(st.session_state.frozen_agents)), delta=frozen_str, delta_color="off")
+
+    st.divider()
+
+    sim_col, eval_col, vault_col = st.columns([1, 1.15, 1])
+
+    with sim_col:
+        st.subheader("⚡ Simulate Agent Action")
+        preset_choice = st.selectbox("Load Preset Scenario", list(PRESETS.keys()))
+        p = PRESETS[preset_choice]
+
+        agent_id = st.selectbox(
+            "AI Agent",
+            list(AGENT_MAP.keys()),
+            index=list(AGENT_MAP.keys()).index(p["agent_id"]) if p else 3,
+        )
+        target_resource = st.selectbox(
+            "Target Cloud Asset",
+            list(st.session_state.workloads.keys()),
+            index=list(st.session_state.workloads.keys()).index(p["target_resource"]) if p else 2,
+        )
+        command = st.text_input(
+            "Command Payload",
+            value=p["command"] if p else "DELETE FROM customers WHERE status='inactive'",
+        )
+        hour_of_day = st.slider("Hour of Day (24h)", 0, 23, p["hour_of_day"] if p else 14)
+        deletes_per_sec = st.slider("Velocity (Deletes / sec)", 0.1, 80.0, float(p["deletes_per_sec"]) if p else 45.0)
+        pct_table_affected = st.slider("Blast Radius (% Table Affected)", 0.1, 100.0, float(p["pct_table_affected"]) if p else 12.0)
+        valid_token = st.checkbox("Include Valid Human Approval Token", value=p["valid_token"] if p else True)
+
+        if st.button("🚀 Send Request to Gateway", type="primary", use_container_width=True):
+            st.session_state.last_result = evaluate_request(
+                agent_id, command, target_resource, hour_of_day, deletes_per_sec, pct_table_affected, valid_token
+            )
+
+        if st.button("🔄 Reset Simulation", use_container_width=True):
+            for k in st.session_state.workloads:
+                st.session_state.workloads[k]["status"] = "ACTIVE"
+            st.session_state.quarantine.clear()
+            st.session_state.frozen_agents.clear()
+            st.session_state.last_result = None
+            st.rerun()
+
+    with eval_col:
+        st.subheader("🚦 Server-Side Gateway Evaluation")
+        res = st.session_state.last_result
+        if not res:
+            st.info("Choose a preset scenario on the left and click **Send Request to Gateway** to test all 3 tiers.")
+        elif res["outcome"] == "ALLOWED":
+            st.success(f"**{res['gate']}**\n\n{res['message']}")
+        elif res["outcome"] in ("HARD_BLOCK", "FROZEN"):
+            st.error(f"**🚨 {res['gate']}**\n\n{res['message']}")
+        elif res["outcome"] == "QUARANTINED":
+            st.warning(f"**⚠️ BREAKER TRIPPED — {res['gate']}**\n\n{res['message']}")
+            source_tag = (
+                "Live Gemini 3.5 Flash-Lite"
+                if res["is_live_llm"]
+                else "Structured Fallback (Add GEMINI_API_KEY in Secrets for Live LLM)"
+            )
+            st.markdown(f"#### 📋 Gate 3: Executive Incident Brief *({source_tag})*")
+            st.info(res["brief"])
+
+    with vault_col:
+        st.subheader("📦 Gate 2: Quarantine Vault")
+        if not st.session_state.quarantine:
+            st.success("Quarantine Vault is empty. Zero pending incidents.")
+        else:
+            for asset, details in list(st.session_state.quarantine.items()):
+                with st.container(border=True):
+                    st.markdown(f"**Asset:** `{asset}` | **Offending Agent:** `{details['agent']}`")
+                    st.code(details["command"], language="sql")
+                    st.caption(f"Trigger: {details['reason']}")
+                    b1, b2 = st.columns(2)
+                    if b1.button("🔄 Rollback All", key=f"rb_{asset}", type="primary", use_container_width=True):
+                        st.session_state.workloads[asset]["status"] = "ACTIVE"
+                        del st.session_state.quarantine[asset]
+                        st.session_state.frozen_agents.discard(details["agent"])
+                        st.session_state.last_result = None
+                        st.rerun()
+                    if b2.button("🗑️ Approve Purge", key=f"pg_{asset}", use_container_width=True):
+                        st.session_state.workloads[asset]["status"] = "PURGED"
+                        del st.session_state.quarantine[asset]
+                        st.session_state.frozen_agents.discard(details["agent"])
+                        st.session_state.last_result = None
+                        st.rerun()
+
+# --- Bottom Drawer: Explainable ML Audit ---
+st.divider()
+with st.expander("🔍 Audit: Inspect Learned V2 Decision Tree Rules (Gate 1a)"):
+    st.caption("class: 0 = SAFE | class: 1 = TRIP_BREAKER | tier_code: 0=LOW, 1=MEDIUM, 2=CRITICAL")
+    st.code(tree_rules, language="text")
+# --- END OF FILE ---
