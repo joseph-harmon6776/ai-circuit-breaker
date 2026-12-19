@@ -10,7 +10,7 @@ Rather than relying on a single LLM to police another LLM, this architecture com
 
 ## 🏗️ 3-Tier Defense-in-Depth Architecture
 
-![Circuit Breaker Architecture](circuitbreakerarchitecture.png)
+![Circuit Breaker Architecture](circuit_breaker.png)
 
 * **Gate 0 (Deterministic Security):** Enforces strict Role-Based Access Control (RBAC) and verifies cryptographic HMAC-SHA256 approval tokens for sensitive (`MEDIUM`/`CRITICAL`) production workloads. Failures trigger an immediate hard block and freeze the agent.
 * **Gate 1 (Hybrid ML + Hard Rules):** Evaluates operational telemetry (`agent_type`, `hour_of_day`, `deletes_per_sec`, `pct_table_affected`, `resource_tier`) using a cost-sensitive **Supervised Decision Tree (V2)** paired with deterministic catastrophic command signatures (`DROP TABLE`, `TRUNCATE`, `rm -rf`, etc.).
