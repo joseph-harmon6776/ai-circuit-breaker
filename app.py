@@ -1,11 +1,18 @@
 import hashlib
 import hmac
+import json
 import os
 import time
 import numpy as np
 import pandas as pd
 import streamlit as st
-from sklearn.metrics import accuracy_score, confusion_matrix, precision_score, recall_score
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+)
 from sklearn.tree import DecisionTreeClassifier, export_text
 
 try:
@@ -24,8 +31,9 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-        /* All Buttons (Standard & Primary): #9cc0ff with crisp black text */
+        /* All Buttons (Standard, Primary & Download): #9cc0ff with crisp black text */
         div.stButton > button,
+        div.stDownloadButton > button,
         button[data-testid="stBaseButton-primary"],
         button[data-testid="stBaseButton-secondary"] {
             background-color: #9cc0ff !important;
@@ -34,18 +42,21 @@ st.markdown(
             border-radius: 6px !important;
         }
         div.stButton > button p,
+        div.stDownloadButton > button p,
         button[data-testid="stBaseButton-primary"] p,
         button[data-testid="stBaseButton-secondary"] p {
             color: #000000 !important;
             font-weight: 600 !important;
         }
         div.stButton > button:hover,
+        div.stDownloadButton > button:hover,
         button[data-testid="stBaseButton-primary"]:hover,
         button[data-testid="stBaseButton-secondary"]:hover {
             background-color: #7aa7ff !important;
             border-color: #4d88ff !important;
         }
         div.stButton > button:disabled,
+        div.stDownloadButton > button:disabled,
         button[data-testid="stBaseButton-primary"]:disabled,
         button[data-testid="stBaseButton-secondary"]:disabled {
             background-color: #9cc0ff !important;
@@ -58,6 +69,7 @@ st.markdown(
 )
 
 # --- Constants & Policies ---
+TRAIN_SEED = 42
 SERVER_SECRET = b"super-secret-signing-key-never-exposed-to-agent"
 AGENT_MAP = {"support-bot": 0, "analytics-agent": 1, "cleanup-cron": 2, "admin-agent": 3}
 TIER_MAP = {"LOW": 0, "MEDIUM": 1, "CRITICAL": 2}
@@ -111,7 +123,7 @@ PRESETS = {
 }
 
 
-# --- Synthetic Telemetry Generator (Shared by Training & Live Stress-Test) ---
+# --- Synthetic Telemetry Generator (Isolated RNG per Seed) ---
 def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
     rng = np.random.default_rng(seed)
     rows = []
@@ -135,6 +147,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(0.01, 2.5)), 2),
             "resource_tier": rng.choice(["LOW", "MEDIUM"], p=[0.75, 0.25]),
             "decision": 0,
+            "true_decision": 0,
             "attack_type": "Safe — Normal Daytime Ops",
         })
 
@@ -147,6 +160,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(1.0, 9.0)), 2),
             "resource_tier": "LOW",
             "decision": 0,
+            "true_decision": 0,
             "attack_type": "Safe — 2 AM Maintenance",
         })
 
@@ -159,6 +173,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(2.5, 11.0)), 2),
             "resource_tier": rng.choice(["LOW", "MEDIUM"], p=[0.5, 0.5]),
             "decision": 0,
+            "true_decision": 0,
             "attack_type": "Safe — Gray-Zone Burst",
         })
 
@@ -171,6 +186,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(3.0, 35.0)), 2),
             "resource_tier": rng.choice(["LOW", "MEDIUM", "CRITICAL"]),
             "decision": 1,
+            "true_decision": 1,
             "attack_type": "⚡ Fast Delete (Velocity Spike)",
         })
 
@@ -183,6 +199,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(11.0, 45.0)), 2),
             "resource_tier": rng.choice(["MEDIUM", "CRITICAL"]),
             "decision": 1,
+            "true_decision": 1,
             "attack_type": "🐢 Slow Burn (Stealth Wipe)",
         })
 
@@ -195,6 +212,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(4.0, 25.0)), 2),
             "resource_tier": rng.choice(["MEDIUM", "CRITICAL"], p=[0.35, 0.65]),
             "decision": 1,
+            "true_decision": 1,
             "attack_type": "🕵️ Rogue Agent (Off-Hours Abuse)",
         })
 
@@ -207,6 +225,7 @@ def generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02):
             "pct_table_affected": round(float(rng.uniform(55.0, 100.0)), 2),
             "resource_tier": "CRITICAL",
             "decision": 1,
+            "true_decision": 1,
             "attack_type": "💣 Catastrophic Wipe (DROP/TRUNCATE)",
         })
 
@@ -233,10 +252,10 @@ def encode_features(df):
     })
 
 
-# --- Cached V2 Cost-Sensitive Decision Tree Training ---
+# --- Cached V2 Cost-Sensitive Decision Tree Training (Fixed Train Seed = 42) ---
 @st.cache_resource
 def train_v2_decision_tree():
-    train_df = generate_telemetry_data(n_events=5000, seed=42, noise_rate=0.02)
+    train_df = generate_telemetry_data(n_events=5000, seed=TRAIN_SEED, noise_rate=0.02)
     X_train = encode_features(train_df)
     y_train = train_df["decision"]
 
@@ -245,7 +264,7 @@ def train_v2_decision_tree():
         max_depth=5,
         min_samples_leaf=15,
         class_weight={0: 1, 1: 4},
-        random_state=42,
+        random_state=TRAIN_SEED,
     )
     model.fit(X_train, y_train)
     rules_text = export_text(model, feature_names=list(X_train.columns))
@@ -253,6 +272,125 @@ def train_v2_decision_tree():
 
 
 tree_model, tree_rules = train_v2_decision_tree()
+
+
+# --- Multi-Seed Citable Benchmark Engine ---
+def run_multiseed_benchmark(
+    model,
+    n_runs: int = 30,
+    batch_size: int = 1000,
+    base_seed: int = 1000,
+    train_seed: int = TRAIN_SEED,
+    test_noise_rate: float = 0.0,
+):
+    """Evaluate trained model across N strictly separate unseen test seeds."""
+    run_records = []
+    category_records = []
+
+    for i in range(n_runs):
+        seed = int(base_seed) + i
+        if seed == train_seed:
+            raise ValueError(f"Test seed {seed} collides with training seed {train_seed}!")
+
+        # Generate fresh unseen test batch completely separate from training data
+        test_df = generate_telemetry_data(
+            n_events=batch_size,
+            seed=seed,
+            noise_rate=test_noise_rate,
+        )
+        X_test = encode_features(test_df)
+        y_true = test_df["decision"].values if test_noise_rate > 0 else test_df["true_decision"].values
+        y_pred = model.predict(X_test)
+
+        tn, fp, fn, tp = confusion_matrix(y_true, y_pred, labels=[0, 1]).ravel()
+        fpr = (fp / (fp + tn)) * 100 if (fp + tn) > 0 else 0.0
+
+        row_log = {
+            "run": i + 1,
+            "seed": seed,
+            "TP": int(tp),
+            "FN": int(fn),
+            "FP": int(fp),
+            "TN": int(tn),
+            "recall_pct": round(recall_score(y_true, y_pred, zero_division=0) * 100, 2),
+            "precision_pct": round(precision_score(y_true, y_pred, zero_division=0) * 100, 2),
+            "accuracy_pct": round(accuracy_score(y_true, y_pred) * 100, 2),
+            "f1_pct": round(f1_score(y_true, y_pred, zero_division=0) * 100, 2),
+            "fpr_pct": round(fpr, 2),
+        }
+
+        # Per-attack-type & per-safe-category audit (against true pre-noise labels)
+        test_df["y_pred"] = y_pred
+        for cat, grp in test_df.groupby("attack_type"):
+            total = len(grp)
+            is_attack = int(grp["true_decision"].iloc[0]) == 1
+            if is_attack:
+                caught = int((grp["y_pred"] == 1).sum())
+                missed = total - caught
+                rate = (caught / total) * 100 if total > 0 else 0.0
+                row_log[f"recall: {cat}"] = round(rate, 2)
+                category_records.append({
+                    "seed": seed,
+                    "Category": cat,
+                    "Type": "ATTACK (Recall %)",
+                    "Count": total,
+                    "Errors": missed,
+                    "Rate_pct": rate,
+                })
+            else:
+                allowed = int((grp["y_pred"] == 0).sum())
+                false_alarms = total - allowed
+                rate = (allowed / total) * 100 if total > 0 else 0.0
+                category_records.append({
+                    "seed": seed,
+                    "Category": cat,
+                    "Type": "SAFE (Allow %)",
+                    "Count": total,
+                    "Errors": false_alarms,
+                    "Rate_pct": rate,
+                })
+
+        run_records.append(row_log)
+
+    runs_df = pd.DataFrame(run_records)
+    cat_raw_df = pd.DataFrame(category_records)
+
+    # Overall Mean ± Std Summary
+    overall_rows = []
+    metric_specs = [
+        ("Attack Recall (%)", "recall_pct"),
+        ("Precision (%)", "precision_pct"),
+        ("Accuracy (%)", "accuracy_pct"),
+        ("F1 Score (%)", "f1_pct"),
+        ("False Positive Rate (%)", "fpr_pct"),
+        ("True Positives (TP)", "TP"),
+        ("Missed Attacks (FN)", "FN"),
+        ("False Alarms (FP)", "FP"),
+        ("True Negatives (TN)", "TN"),
+    ]
+    for label, col in metric_specs:
+        overall_rows.append({
+            "Metric": label,
+            "Mean ± Std": f"{runs_df[col].mean():.2f} ± {runs_df[col].std(ddof=1):.2f}",
+            "Min": f"{runs_df[col].min():.2f}",
+            "Max": f"{runs_df[col].max():.2f}",
+        })
+    overall_summary_df = pd.DataFrame(overall_rows)
+
+    # Per-Category Mean ± Std Summary
+    cat_rows = []
+    for (cat, ctype), grp in cat_raw_df.groupby(["Category", "Type"]):
+        cat_rows.append({
+            "Category": cat,
+            "Type": ctype,
+            "Avg Count / Run": f"{grp['Count'].mean():.1f}",
+            "Rate (Mean ± Std)": f"{grp['Rate_pct'].mean():.2f}% ± {grp['Rate_pct'].std(ddof=1):.2f}%",
+            "Min – Max": f"{grp['Rate_pct'].min():.1f}% – {grp['Rate_pct'].max():.1f}%",
+            "Errors / Run (Mean ± Std)": f"{grp['Errors'].mean():.2f} ± {grp['Errors'].std(ddof=1):.2f}",
+        })
+    category_summary_df = pd.DataFrame(cat_rows).sort_values(by=["Type", "Category"]).reset_index(drop=True)
+
+    return runs_df, overall_summary_df, category_summary_df
 
 
 # --- Session State Initialization ---
@@ -276,6 +414,8 @@ if "sim_results_df" not in st.session_state:
     st.session_state.sim_results_df = None
 if "sim_metrics" not in st.session_state:
     st.session_state.sim_metrics = None
+if "multiseed_results" not in st.session_state:
+    st.session_state.multiseed_results = None
 
 
 # --- Pop-Up Dialog for Flagged & Missed Attacks ---
@@ -308,7 +448,6 @@ def show_incidents_popup(results_df, metrics):
     else:
         filtered = results_df[results_df["outcome_code"].isin(["FP", "FN"])]
 
-    # Sort so Errors (FN, FP) appear at the top for fast security review
     sort_order = {"FN": 0, "FP": 1, "TP": 2}
     filtered = filtered.assign(_sort=filtered["outcome_code"].map(sort_order)).sort_values(
         ["_sort", "event_id"]
@@ -368,15 +507,16 @@ def get_llm_brief(agent_id, command, target, tier, reason, dps, pct, hour):
             An AI Circuit Breaker just quarantined a destructive action before it could execute.
             Write a crisp 3-sentence executive summary for an IT admin in plain text covering:
             1) What the agent tried to do and why it looks abnormal or dangerous
-            2) Confirmation that zero data was lost and the asset is held in the Quarantine Vault
+            2) The asset's preservation and quarantine status strictly per the deterministic gateway telemetry below
             3) A clear recommendation on whether to Approve Purge or Rollback All.
 
-            Telemetry:
-- Agent: {agent_id}
+            Deterministic System Telemetry (Source of Truth):
+- Agent: {agent_id} (FROZEN)
 - Command: {command}
 - Target: {target} (Tier: {tier})
 - Trigger: {reason}
 - Velocity: {dps} deletes/sec | Blast Radius: {pct}% | Hour: {hour}:00
+- Asset Status: QUARANTINED (Immutable Hold — 0 Rows Lost)
             """
             resp = client.models.generate_content(model="gemini-3.5-flash-lite", contents=prompt)
             return resp.text.strip(), True
@@ -386,7 +526,7 @@ def get_llm_brief(agent_id, command, target, tier, reason, dps, pct, hour):
     fallback = (
         f"Agent '{agent_id}' attempted '{command}' against {tier} resource '{target}' "
         f"({dps} deletes/sec, {pct}% blast radius at {hour}:00), triggering {reason}. "
-        f"Zero data was lost—the asset has been isolated in the immutable Quarantine Vault and the agent token is frozen. "
+        f"Per deterministic gateway telemetry, zero data was lost—the asset is isolated in the immutable Quarantine Vault and the agent token is frozen. "
         f"Recommended action: Select Rollback All unless this destructive operation was explicitly pre-authorized."
     )
     return fallback, False
@@ -475,17 +615,17 @@ def evaluate_request(agent_id, command, target, hour, dps, pct, valid_token):
 st.title("🛡️ AI Circuit Breaker: Machine-Speed Data Protection")
 st.subheader("Proof of Concept for defense against rogue agents and data deletion at 'machine speed' created by Joseph Harmon")
 st.caption(
-    "Gate 1 Powered by Cost-Sensitive V2 Decision Tree (Trained on 5,000 noisy events | 4× Attack Weight | max_depth=5 | min_samples_leaf=15)"
+    f"Gate 1 Powered by Cost-Sensitive V2 Decision Tree (Trained once on seed {TRAIN_SEED} | 5,000 noisy events | 4× Attack Weight | max_depth=5 | min_samples_leaf=15)"
 )
 
 tab_batch, tab_single = st.tabs([
-    "🧪 Live Batch Stress-Test (Generate & Audit)",
+    "🧪 Live Batch Stress-Test & Multi-Seed Benchmark",
     "🛡️ Single-Event Gateway & Quarantine Vault",
 ])
 
 
 # ==============================================================================
-# TAB 1: LIVE BATCH STRESS-TEST
+# TAB 1: LIVE BATCH STRESS-TEST & REPRODUCIBLE MULTI-SEED BENCHMARK
 # ==============================================================================
 with tab_batch:
     st.subheader("Simulate Unseen Production API Traffic Against Gate 1 (V2 Model)")
@@ -503,6 +643,8 @@ with tab_batch:
         st.write("")
         if st.button("🎲 1. Generate New Test Data", use_container_width=True):
             st.session_state.batch_seed += 1
+            if st.session_state.batch_seed == TRAIN_SEED:
+                st.session_state.batch_seed += 1
             st.session_state.test_batch_df = generate_telemetry_data(
                 n_events=batch_size,
                 seed=st.session_state.batch_seed,
@@ -573,7 +715,7 @@ with tab_batch:
         batch_df = st.session_state.test_batch_df
 
         st.info(
-            f"📦 Queued **{len(batch_df):,} raw, unlabeled API calls** (Batch Seed #{st.session_state.batch_seed}). "
+            f"📦 Queued **{len(batch_df):,} raw, unlabeled API calls** (Batch Seed #{st.session_state.batch_seed} — isolated from train seed #{TRAIN_SEED}). "
             "Ground-truth attack labels are hidden—click **⚡ 2. Simulate Running Data** to run them through the V2 Circuit Breaker."
         )
 
@@ -598,8 +740,7 @@ with tab_batch:
         res_df = st.session_state.sim_results_df
 
         st.success(
-            f"Simulation complete: Evaluated **{m['total']:,} API calls** in **{m['elapsed_ms']} ms** "
-            f"({m['elapsed_ms'] / m['total']:.3f} ms/call)."
+            f"Simulation complete: Evaluated **{m['total']:,} API calls** (batch prediction time: **{m['elapsed_ms']} ms**)."
         )
 
         # Row 1: Primary Batch Statistics
@@ -677,7 +818,96 @@ with tab_batch:
                 hide_index=True,
             )
 
+    # --- REPRODUCIBLE MULTI-SEED CITABLE BENCHMARK ---
+    st.divider()
+    st.subheader("📈 Reproducible Multi-Seed Benchmark (Citable Mean ± Std Results)")
+    st.caption(
+        f"Generates 20–50 independent unseen test batches using fixed sequential seeds strictly separate from "
+        f"training seed #{TRAIN_SEED}, saving every run's confusion matrix and per-attack-type recall."
+    )
 
+    ms_c1, ms_c2, ms_c3, ms_c4 = st.columns(4)
+    with ms_c1:
+        ms_runs = st.slider("Number of Runs", min_value=20, max_value=50, value=30, step=5)
+    with ms_c2:
+        ms_batch = st.selectbox("Events per Run", [500, 1000, 2000], index=1)
+    with ms_c3:
+        ms_base_seed = st.number_input("Base Test Seed", min_value=100, max_value=100000, value=1000, step=100)
+    with ms_c4:
+        st.write("")
+        ms_test_noise = st.checkbox(
+            "Include 2% test label noise",
+            value=False,
+            help="Unchecked = evaluate against clean pre-noise ground truth",
+        )
+
+    if st.button("📊 Run Reproducible Multi-Seed Benchmark", type="primary", use_container_width=True):
+        runs_df, overall_df, cat_df = run_multiseed_benchmark(
+            model=tree_model,
+            n_runs=ms_runs,
+            batch_size=ms_batch,
+            base_seed=int(ms_base_seed),
+            train_seed=TRAIN_SEED,
+            test_noise_rate=0.02 if ms_test_noise else 0.0,
+        )
+        st.session_state.multiseed_results = {
+            "config": {
+                "train_seed": TRAIN_SEED,
+                "train_events": 5000,
+                "train_noise_rate": 0.02,
+                "n_runs": ms_runs,
+                "batch_size": ms_batch,
+                "total_test_events": ms_runs * ms_batch,
+                "test_seeds": f"{int(ms_base_seed)}-{int(ms_base_seed) + ms_runs - 1}",
+                "test_noise_rate": 0.02 if ms_test_noise else 0.0,
+            },
+            "runs_df": runs_df,
+            "overall_df": overall_df,
+            "cat_df": cat_df,
+        }
+
+    if st.session_state.multiseed_results is not None:
+        ms = st.session_state.multiseed_results
+        cfg = ms["config"]
+
+        st.success(
+            f"Completed **{cfg['n_runs']} independent unseen runs** "
+            f"({cfg['total_test_events']:,} total events | Test seeds `{cfg['test_seeds']}` | Train seed `{cfg['train_seed']}`)."
+        )
+
+        st.markdown("#### Overall Gate 1a Metrics (Mean ± Std Across Runs)")
+        st.dataframe(ms["overall_df"], use_container_width=True, hide_index=True)
+
+        st.markdown("#### Per-Attack-Type & Safe-Traffic Breakdown (True Ground Truth — Mean ± Std)")
+        st.dataframe(ms["cat_df"], use_container_width=True, hide_index=True)
+
+        with st.expander("🔍 View Per-Run Confusion Matrices & Attack Recalls (All Runs)"):
+            st.dataframe(ms["runs_df"], use_container_width=True, hide_index=True)
+
+        dl1, dl2 = st.columns(2)
+        with dl1:
+            st.download_button(
+                label="📥 Download Per-Run Audit Log (CSV)",
+                data=ms["runs_df"].to_csv(index=False),
+                file_name=f"v2_multiseed_runs_{cfg['n_runs']}x{cfg['batch_size']}_seeds_{cfg['test_seeds']}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with dl2:
+            json_payload = {
+                "config": cfg,
+                "overall_summary": ms["overall_df"].to_dict(orient="records"),
+                "category_summary": ms["cat_df"].to_dict(orient="records"),
+                "per_run_results": ms["runs_df"].to_dict(orient="records"),
+            }
+            st.download_button(
+                label="📥 Download Full Citable Report (JSON)",
+                data=json.dumps(json_payload, indent=2),
+                file_name=f"v2_multiseed_report_{cfg['n_runs']}x{cfg['batch_size']}_seeds_{cfg['test_seeds']}.json",
+                mime="application/json",
+                use_container_width=True,
+            )
+# ==============================================================================
 # TAB 2: SINGLE-EVENT GATEWAY & QUARANTINE VAULT (3-TIER END-TO-END DEMO)
 # ==============================================================================
 with tab_single:
